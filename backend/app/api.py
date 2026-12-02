@@ -1,6 +1,7 @@
 """REST API v1: організації, документи, маршрут погодження, статистика."""
 
 import hashlib
+import os
 import secrets
 from typing import Annotated
 
@@ -32,7 +33,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 # Дозволені переходи скінченного автомата статусів документа.
 TRANSITIONS: dict[str, tuple[set[DocumentStatus], DocumentStatus]] = {
     "submit": ({DocumentStatus.DRAFT, DocumentStatus.REJECTED}, DocumentStatus.IN_REVIEW),
-    "approve": ({DocumentStatus.IN_REVIEW}, DocumentStatus.APPROVED),
+    "approve": ({DocumentStatus.DRAFT, DocumentStatus.IN_REVIEW}, DocumentStatus.APPROVED),
     "reject": ({DocumentStatus.IN_REVIEW}, DocumentStatus.REJECTED),
 }
 
