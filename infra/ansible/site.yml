@@ -1,0 +1,18 @@
+---
+# Підготовка чистого сервера до приймання контейнерів (ЛР4).
+#   ansible-playbook site.yml
+# Плейбук ідемпотентний: повторний запуск завершується з changed=0.
+- name: Підготовка сервера DocFlow
+  hosts: docflow
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: common
+      tags: [common]
+    - role: security
+      tags: [security]
+    - role: docker
+      tags: [docker]
+    - role: app
+      tags: [app]

@@ -1,0 +1,36 @@
+flowchart TB
+    subgraph plan["Планування (Scrum)"]
+        direction LR
+        backlog["Product Backlog<br/>User Stories + НФВ"] --> sprint["Спринт 2 тижні<br/>Sprint Backlog"]
+    end
+
+    subgraph dev["Розробка (Dev)"]
+        direction LR
+        branch["Гілка feature/*<br/>(GitHub Flow)"] --> pr["Pull Request<br/>+ Code Review"]
+    end
+
+    subgraph ci["Безперервна інтеграція (CI)"]
+        direction LR
+        lint["Lint<br/>Ruff, ESLint, hadolint"] --> test["Тести<br/>pytest, vitest, smoke"]
+        test --> sec["Безпека<br/>Trivy fs / config"]
+        sec --> build["Збірка образів<br/>+ Trivy image"]
+        build --> reg[("GHCR<br/>тег VERSION-SHA")]
+    end
+
+    subgraph cd["Безперервне розгортання (CD)"]
+        direction LR
+        deploy["Ansible deploy<br/>compose pull + up"] --> smoke["Smoke test<br/>HTTP 200 + версія"]
+    end
+
+    subgraph ops["Експлуатація (Ops)"]
+        direction LR
+        monitor["Prometheus + Grafana<br/>SLI / SLO"] --> alert["Alertmanager<br/>Telegram"]
+        alert --> feedback(["Зворотний зв'язок:<br/>інциденти та метрики SLO<br/>повертаються у Product Backlog"])
+    end
+
+    plan --> dev
+    dev --> ci
+    ci --> cd
+    cd --> ops
+
+    iac["IaC: Terraform + Ansible<br/>(інфраструктура в Git)"] -. "готує сервер" .-> cd

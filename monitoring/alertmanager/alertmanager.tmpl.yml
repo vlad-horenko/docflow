@@ -1,0 +1,41 @@
+# Шаблон конфігурації Alertmanager. Під час старту контейнера значення
+# ${ALERT_RECEIVER} підставляється зі змінної оточення (див.
+# docker-compose.monitoring.yml). Токен бота та ідентифікатор чату у файл
+# конфігурації не потрапляють: вони читаються з файлів-секретів каталогу
+# monitoring/secrets (bot_token_file, chat_id_file).
+
+route:
+  receiver: ${ALERT_RECEIVER}
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 2h
+
+# Якщо сервіс недоступний повністю, похідні сповіщення не надсилаються.
+inhibit_rules:
+  - source_matchers: [alertname = DocflowEndpointDown]
+    target_matchers: [alertname =~ "DocflowHighErrorRate|DocflowHighLatency"]
+
+receivers:
+  # Робочий канал: Telegram-бот + дублювання в журнал сповіщень.
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /etc/alertmanager/secrets/telegram_bot_token
+        chat_id_file: /etc/alertmanager/secrets/telegram_chat_id
+        parse_mode: HTML
+        send_resolved: true
+        message: |
+          {{ if eq .Status "firing" }}<b>[FIRING]</b>{{ else }}<b>[RESOLVED]</b>{{ end }} [{{ .CommonLabels.severity }}] <b>{{ .CommonLabels.alertname }}</b>
+          {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          Початок: {{ .StartsAt.Format "2006-01-02 15:04:05 MST" }}
+          {{ end }}
+    webhook_configs:
+      - url: http://alert-logger:8080/alerts
+        send_resolved: true
+
+  # Канал за замовчуванням, коли Telegram не налаштовано: лише журнал сповіщень.
+  - name: webhook-log
+    webhook_configs:
+      - url: http://alert-logger:8080/alerts
+        send_resolved: true

@@ -1,0 +1,95 @@
+# Правила сповіщень. Кожне правило прив'язане до SLO з docs/requirements.md,
+# щоб сповіщення надходили лише тоді, коли потрібне втручання людини.
+groups:
+  - name: docflow-availability
+    rules:
+      # НФВ-2 (доступність) і НФВ-7 (виявлення збою <= 2 хв): сервіс не відповідає користувачам.
+      - alert: DocflowEndpointDown
+        expr: probe_success{job="blackbox-http"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: docflow
+        annotations:
+          summary: "DocFlow недоступний для користувачів"
+          description: "Синтетична перевірка {{ $labels.instance }} не отримує HTTP 200 понад 30 с."
+
+      # Усі репліки API зникли з переліку таргетів або не віддають метрики.
+      - alert: DocflowApiDown
+        expr: absent(up{job="docflow-api"} == 1)
+        for: 30s
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "Контейнер API не працює"
+          description: "Prometheus не бачить жодної робочої репліки сервісу api понад 30 с."
+
+      # API працює, але втратив обов'язкову або допоміжну залежність.
+      - alert: DocflowDependencyDown
+        expr: min by (dependency) (docflow_dependency_up) == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: "{{ $labels.dependency }}"
+        annotations:
+          summary: "Залежність {{ $labels.dependency }} недоступна"
+          description: "API понад 30 с не може підключитися до {{ $labels.dependency }}."
+
+  - name: docflow-red
+    rules:
+      # НФВ-3: частка помилок 5xx.
+      - alert: DocflowHighErrorRate
+        expr: docflow:http_errors:ratio1m > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "Частка помилок HTTP 5xx перевищує 5 %"
+          description: "Поточне значення: {{ $value | humanizePercentage }} (вікно 1 хв)."
+
+      # НФВ-1: час відповіді p95 < 300 мс.
+      - alert: DocflowHighLatency
+        expr: docflow:http_latency:p95_1m > 0.3
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "p95 часу відповіді API перевищує 300 мс"
+          description: "Поточне значення p95: {{ $value | humanizeDuration }}."
+
+  - name: host-use
+    rules:
+      - alert: HostHighCpu
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 85
+        for: 2m
+        labels:
+          severity: warning
+          service: host
+        annotations:
+          summary: "Завантаження CPU сервера понад 85 %"
+          description: "Середнє завантаження CPU на {{ $labels.instance }}: {{ $value | printf \"%.0f\" }} % протягом 2 хв."
+
+      - alert: HostHighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 5m
+        labels:
+          severity: warning
+          service: host
+        annotations:
+          summary: "Використано понад 90 % оперативної пам'яті"
+          description: "Використання RAM на {{ $labels.instance }}: {{ $value | printf \"%.0f\" }} %."
+
+      - alert: HostLowDiskSpace
+        expr: |
+          100 * (1 - node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/docker"}
+                   / node_filesystem_size_bytes{mountpoint=~"/|/var/lib/docker"}) > 85
+        for: 10m
+        labels:
+          severity: warning
+          service: host
+        annotations:
+          summary: "Закінчується місце на диску"
+          description: "Зайнято {{ $value | printf \"%.0f\" }} % файлової системи {{ $labels.mountpoint }} на {{ $labels.instance }}."

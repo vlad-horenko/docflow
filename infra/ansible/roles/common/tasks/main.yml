@@ -1,0 +1,39 @@
+---
+- name: Скопіювати додаткові кореневі сертифікати
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/share/ca-certificates/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ extra_ca_certificates }}"
+  notify: Оновити сховище сертифікатів
+
+- name: Застосувати зміни сертифікатів до роботи з HTTPS-репозиторіями
+  ansible.builtin.meta: flush_handlers
+
+- name: Оновити кеш пакетів і встановити оновлення безпеки
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: safe
+    force_apt_get: true
+
+- name: Встановити базові пакети
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Увімкнути автоматичне встановлення оновлень безпеки
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Встановити часовий пояс UTC
+  community.general.timezone:
+    name: Etc/UTC

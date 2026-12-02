@@ -1,0 +1,21 @@
+# Усе, що не потрібне для збірки образу, у контекст не потрапляє.
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+coverage.xml
+htmlcov
+tests
+requirements-dev.txt
+pyproject.toml
+Dockerfile
+.dockerignore
+*.md
+*.log
+.env
+.env.*

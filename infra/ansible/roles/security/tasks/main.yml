@@ -1,0 +1,73 @@
+---
+- name: Встановити ufw та fail2ban
+  ansible.builtin.apt:
+    name:
+      - ufw
+      - fail2ban
+    state: present
+
+# --- SSH: лише ключі, без входу root ---
+- name: Посилити налаштування sshd
+  ansible.builtin.template:
+    src: 99-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Перезавантажити sshd
+
+# --- Firewall: заборонено все вхідне, крім явно дозволеного ---
+- name: Дозволити SSH з обмеженням частоти підключень
+  community.general.ufw:
+    rule: limit
+    port: "{{ ssh_port | string }}"
+    proto: tcp
+    comment: SSH
+
+- name: Дозволити веб-трафік
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: tcp
+    comment: "{{ item.comment }}"
+  loop: "{{ firewall_allowed_tcp_ports }}"
+
+- name: Дозволити Prometheus (мережі Docker) читати node-exporter на хості
+  community.general.ufw:
+    rule: allow
+    port: "{{ node_exporter_port | string }}"
+    proto: tcp
+    from_ip: "{{ item }}"
+    comment: node-exporter from Docker networks
+  loop: "{{ firewall_internal_sources }}"
+
+- name: Політика за замовчуванням — заборонити вхідні з'єднання
+  community.general.ufw:
+    direction: incoming
+    default: deny
+
+- name: Політика за замовчуванням — дозволити вихідні з'єднання
+  community.general.ufw:
+    direction: outgoing
+    default: allow
+
+- name: Увімкнути firewall
+  community.general.ufw:
+    state: enabled
+
+# --- fail2ban: блокування перебору паролів SSH ---
+- name: Налаштувати fail2ban для sshd
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Перезапустити fail2ban
+
+- name: Увімкнути та запустити fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started

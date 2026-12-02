@@ -1,0 +1,80 @@
+---
+# Спільні змінні для всіх плейбуків. Секрети тут НЕ зберігаються: вони
+# надходять зі змінних оточення CI (GitHub Actions Secrets) або з файлу,
+# зашифрованого Ansible Vault (див. group_vars/docflow/vault.yml.example).
+
+# --- Користувач і каталоги ---
+deploy_user: deploy
+app_dir: /opt/docflow
+app_dirs:
+  - "{{ app_dir }}"
+  - "{{ app_dir }}/monitoring"
+  - "{{ app_dir }}/monitoring/secrets"
+  - "{{ app_dir }}/backups"
+
+# --- Базові пакети та безпека ---
+common_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - htop
+  - unattended-upgrades
+  - tzdata
+  - python3-debian
+  - python3-requests
+# Додаткові кореневі сертифікати (наприклад, корпоративного TLS-проксі): перелік локальних шляхів.
+extra_ca_certificates: []
+
+ssh_port: 22
+firewall_allowed_tcp_ports:
+  - { port: 80, comment: "HTTP" }
+  - { port: 443, comment: "HTTPS" }
+# Адреси мереж Docker, з яких Prometheus у контейнері читає node-exporter на хості.
+firewall_internal_sources:
+  - 172.16.0.0/12
+node_exporter_port: 9100
+
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5
+
+# --- Docker Engine ---
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+docker_log_max_size: 10m
+docker_log_max_file: "3"
+# Реєстри без TLS (лише для локального стенда; у production список порожній).
+docker_insecure_registries: []
+
+# --- Розгортання застосунку (deploy.yml) ---
+image_prefix: ghcr.io/vlad-horenko/docflow
+image_tag: ""                 # обов'язково передається: -e image_tag=0.1.0-abc1234
+app_env: production
+web_port: 80
+log_level: INFO
+cache_ttl_seconds: 30
+monitoring_bind: 127.0.0.1
+prometheus_retention: 15d
+alert_receiver: "{{ 'telegram' if (telegram_bot_token | default('') | length > 0) else 'webhook-log' }}"
+healthcheck_url: "http://127.0.0.1:{{ web_port }}/healthz"
+healthcheck_retries: 20
+healthcheck_delay: 3
+
+# Облікові дані реєстру (необов'язково — для приватних образів).
+registry_host: ghcr.io
+registry_username: "{{ lookup('ansible.builtin.env', 'REGISTRY_USERNAME') | default('', true) }}"
+registry_password: "{{ lookup('ansible.builtin.env', 'REGISTRY_PASSWORD') | default('', true) }}"
+
+# Секрети застосунку: зі змінних оточення раннера CI (значення за замовчуванням порожні,
+# плейбук перевіряє, що вони задані).
+postgres_db: docflow
+postgres_user: docflow
+postgres_password: "{{ lookup('ansible.builtin.env', 'POSTGRES_PASSWORD') | default(vault_postgres_password | default(''), true) }}"
+redis_password: "{{ lookup('ansible.builtin.env', 'REDIS_PASSWORD') | default(vault_redis_password | default(''), true) }}"
+grafana_admin_password: "{{ lookup('ansible.builtin.env', 'GRAFANA_ADMIN_PASSWORD') | default(vault_grafana_admin_password | default(''), true) }}"
+telegram_bot_token: "{{ lookup('ansible.builtin.env', 'TELEGRAM_BOT_TOKEN') | default(vault_telegram_bot_token | default(''), true) }}"
+telegram_chat_id: "{{ lookup('ansible.builtin.env', 'TELEGRAM_CHAT_ID') | default(vault_telegram_chat_id | default('0'), true) }}"

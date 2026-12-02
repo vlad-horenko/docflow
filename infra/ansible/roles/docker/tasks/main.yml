@@ -1,0 +1,65 @@
+---
+- name: Створити каталог для ключів репозиторіїв
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Підключити офіційний репозиторій Docker
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [stable]
+    architectures: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+    signed_by: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+    state: present
+
+- name: Встановити Docker Engine та плагін Docker Compose
+  ansible.builtin.apt:
+    name: "{{ docker_packages }}"
+    state: present
+    update_cache: true
+
+- name: Створити каталог конфігурації Docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Налаштувати демон Docker (ротація логів, live-restore)
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Перезапустити Docker
+
+- name: Увімкнути та запустити containerd і Docker
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - containerd
+    - docker
+
+- name: Додати робочого користувача до групи docker
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    groups: docker
+    append: true
+
+# Членство в групі діє лише для нових сеансів: без цього наступні задачі
+# через уже відкрите SSH-з'єднання не мали б доступу до сокета Docker.
+- name: Перевідкрити SSH-з'єднання, щоб набуло чинності членство в групі docker
+  ansible.builtin.meta: reset_connection
+
+- name: Застосувати зміни конфігурації Docker
+  ansible.builtin.meta: flush_handlers

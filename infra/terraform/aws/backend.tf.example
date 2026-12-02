@@ -1,0 +1,12 @@
+# Віддалене зберігання стану для командної роботи (скопіювати у backend.tf).
+# Бакет створюється один раз окремо: увімкнути версіонування та шифрування,
+# заборонити публічний доступ. Блокування стану — засобами S3 (use_lockfile).
+terraform {
+  backend "s3" {
+    bucket       = "docflow-terraform-state-CHANGE-ME"
+    key          = "prod/terraform.tfstate"
+    region       = "eu-central-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

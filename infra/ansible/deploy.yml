@@ -1,0 +1,13 @@
+---
+# Розгортання / оновлення DocFlow на підготовленому сервері (ЛР5, етап CD).
+#   ansible-playbook deploy.yml -e image_tag=0.1.0-abc1234 -e image_prefix=ghcr.io/OWNER/docflow
+#
+# Образи НЕ збираються на сервері: завантажується вже перевірений у CI артефакт
+# («Build Once, Deploy Anywhere»), змінюється лише конфігурація середовища.
+- name: Розгортання DocFlow
+  hosts: docflow
+  become: false
+  gather_facts: false
+
+  roles:
+    - role: deploy

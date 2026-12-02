@@ -1,0 +1,45 @@
+# Секрети та локальні налаштування
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.vault-pass
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Node.js
+node_modules/
+dist/
+
+# Terraform: файл стану містить чутливі дані й ніколи не комітиться
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+terraform.tfvars
+*.auto.tfvars
+
+# Ansible
+*.retry
+infra/ansible/inventory/hosts.ini
+
+# Інше
+*.log
+.DS_Store
+.idea/
+.vscode/
+monitoring/secrets/*
+!monitoring/secrets/.gitkeep

@@ -1,0 +1,196 @@
+# DocFlow — опис усіх сервісів системи (відповідає діаграмі C4 Container, ЛР1).
+#
+# Локальна розробка:  docker compose up -d --build   (автоматично підхоплюється
+#                     docker-compose.override.yml із секціями build)
+# Сервер (CD):        docker compose -f docker-compose.yml pull
+#                     docker compose -f docker-compose.yml up -d
+#
+# Усі параметри беруться з файлу .env (зразок — .env.example); у Git .env не зберігається.
+
+name: docflow
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-api-environment: &api-environment
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:?не задано POSTGRES_DB}
+  POSTGRES_USER: ${POSTGRES_USER:?не задано POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?не задано POSTGRES_PASSWORD}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?не задано REDIS_PASSWORD}@cache:6379/0
+  CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-30}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Іменований том: дані переживають видалення та перестворення контейнера.
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Кеш без збереження на диск: втрата вмісту не є втратою даних
+    # (джерело істини — PostgreSQL).
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "999:1000"
+    read_only: true
+    tmpfs:
+      - /data
+    logging: *default-logging
+
+  # Одноразовий адміністративний процес (фактор XII): створення схеми БД.
+  migrate:
+    image: ${IMAGE_PREFIX:-docflow}/api:${IMAGE_TAG:-local}
+    restart: "no"
+    command: ["python", "-m", "app.migrate"]
+    environment: *api-environment
+    networks:
+      - backend-net
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    logging: *default-logging
+
+  api:
+    image: ${IMAGE_PREFIX:-docflow}/api:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment: *api-environment
+    networks:
+      - frontend-net
+      - backend-net
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2).status == 200 else 1)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+
+  web:
+    image: ${IMAGE_PREFIX:-docflow}/web:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:8000
+    ports:
+      # Єдиний порт, опублікований назовні.
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8080"
+    networks:
+      - frontend-net
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+networks:
+  # Публічний сегмент: вхідний трафік користувачів -> web -> api.
+  frontend-net:
+    driver: bridge
+  # Внутрішній сегмент даних: internal => немає маршруту назовні та з хоста;
+  # до db і cache мають доступ лише api та migrate.
+  backend-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  db-data:

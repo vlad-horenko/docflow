@@ -1,0 +1,9 @@
+---
+- name: Створити каталоги для розгортання проєкту
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0750"
+  loop: "{{ app_dirs }}"

@@ -1,0 +1,18 @@
+# Доповнення для локальної розробки: збірка образів із вихідного коду.
+# Файл підхоплюється командою `docker compose` автоматично; на сервер він не
+# копіюється (там використовуються готові образи з Container Registry).
+services:
+  migrate:
+    build: &api-build
+      context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+        GIT_SHA: ${GIT_SHA:-unknown}
+  api:
+    build: *api-build
+  web:
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+        GIT_SHA: ${GIT_SHA:-unknown}

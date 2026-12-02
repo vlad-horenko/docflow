@@ -1,0 +1,17 @@
+---
+- name: Перечитати конфігурацію Prometheus
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:9090/-/reload"
+    method: POST
+    status_code: 200
+
+- name: Перезапустити Alertmanager і Grafana
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    files:
+      - docker-compose.yml
+      - docker-compose.monitoring.yml
+    state: restarted
+    services:
+      - alertmanager
+      - grafana

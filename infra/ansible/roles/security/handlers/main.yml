@@ -1,0 +1,10 @@
+---
+- name: Перезавантажити sshd
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+
+- name: Перезапустити fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: restarted

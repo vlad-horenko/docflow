@@ -1,0 +1,37 @@
+%% DocFlow — C4, рівень 2 (Container). Mermaid flowchart у нотації C4:
+%% GitHub відображає цю діаграму безпосередньо в Markdown.
+flowchart TB
+    user(["<b>Працівник / Керівник</b><br/>[Person]<br/>користувач організації-орендаря"])
+    devops(["<b>DevOps-інженер</b><br/>[Person]"])
+
+    subgraph docflow["DocFlow [Software System]"]
+        spa["<b>Односторінковий застосунок</b><br/>[Container: React 19, Vite]<br/>реєстр документів, форми, погодження<br/>(виконується в браузері)"]
+        web["<b>Веб-сервер</b><br/>[Container: Nginx 1.31]<br/>статика SPA, зворотний проксі /api"]
+        api["<b>API-сервіс</b><br/>[Container: Python 3.13, FastAPI]<br/>бізнес-логіка, автомат статусів,<br/>аудит, /metrics"]
+        db[("<b>База даних</b><br/>[Container: PostgreSQL 17]<br/>організації, документи, події")]
+        cache[("<b>Кеш</b><br/>[Container: Redis 8]<br/>автентифікація, статистика")]
+    end
+
+    obs["<b>Платформа спостережуваності</b><br/>[Software System]<br/>Prometheus, Grafana, Alertmanager, експортери"]
+    telegram["<b>Telegram Bot API</b><br/>[External System]"]
+
+    user -- "працює з документами<br/>[браузер]" --> spa
+    spa -- "REST API /api/v1<br/>[JSON/HTTPS, X-API-Key]" --> web
+    web -- "проксіює /api, /healthz, /readyz<br/>[HTTP, порт 8000]" --> api
+    api -- "читає та записує дані<br/>[PostgreSQL protocol, 5432]" --> db
+    api -- "кешує дані<br/>[RESP, 6379]" --> cache
+    obs -- "опитує /metrics кожні 15 с<br/>[HTTP]" --> api
+    obs -- "перевірка /readyz<br/>[HTTP]" --> web
+    obs -- "сповіщення<br/>[HTTPS]" --> telegram
+    telegram -- "push" --> devops
+    devops -- "дашборди<br/>[HTTPS через SSH-тунель]" --> obs
+
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+    classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef external fill:#8a8a8a,stroke:#5c5c5c,color:#ffffff
+    class user,devops person
+    class spa,web,api,db,cache container
+    class obs system
+    class telegram external
+    style docflow fill:#ffffff,stroke:#444444,stroke-dasharray: 5 5

@@ -1,0 +1,11 @@
+---
+# Зразок файлу секретів для Ansible Vault (альтернатива секретам CI/CD):
+#   cp group_vars/vault.yml.example group_vars/docflow/vault.yml
+#   ansible-vault encrypt group_vars/docflow/vault.yml
+#   ansible-playbook deploy.yml --ask-vault-pass -e image_tag=...
+# Зашифрований файл можна зберігати в Git; пароль сховища — ні.
+vault_postgres_password: "CHANGE-ME"
+vault_redis_password: "CHANGE-ME"
+vault_grafana_admin_password: "CHANGE-ME"
+vault_telegram_bot_token: ""
+vault_telegram_chat_id: "0"

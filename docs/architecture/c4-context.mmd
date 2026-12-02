@@ -1,0 +1,27 @@
+%% DocFlow — C4, рівень 1 (System Context). Mermaid flowchart у нотації C4.
+flowchart TB
+    employee(["<b>Працівник</b><br/>[Person]<br/>реєструє документи,<br/>подає на погодження"])
+    approver(["<b>Керівник</b><br/>[Person]<br/>погоджує або відхиляє"])
+    devops(["<b>DevOps-інженер</b><br/>[Person]<br/>розгортає систему,<br/>реагує на сповіщення"])
+
+    docflow["<b>DocFlow</b><br/>[Software System]<br/>реєстр документів, маршрут погодження,<br/>статистика організації-орендаря"]
+    obs["<b>Платформа спостережуваності</b><br/>[Software System]<br/>Prometheus, Grafana, Alertmanager"]
+
+    github["<b>GitHub</b><br/>[External System]<br/>репозиторій, GitHub Actions, GHCR"]
+    telegram["<b>Telegram Bot API</b><br/>[External System]<br/>доставка сповіщень"]
+
+    employee -- "реєструє документи<br/>[HTTPS]" --> docflow
+    approver -- "погоджує / відхиляє<br/>[HTTPS]" --> docflow
+    devops -- "Pull Request, розгортання<br/>[HTTPS, Git]" --> github
+    github -- "розгортає нові версії<br/>[SSH, Ansible]" --> docflow
+    obs -- "збирає метрики,<br/>перевіряє доступність<br/>[HTTP]" --> docflow
+    obs -- "надсилає сповіщення<br/>[HTTPS]" --> telegram
+    telegram -- "доставляє сповіщення<br/>[push]" --> devops
+    devops -- "переглядає дашборди<br/>[HTTPS через SSH-тунель]" --> obs
+
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef external fill:#8a8a8a,stroke:#5c5c5c,color:#ffffff
+    class employee,approver,devops person
+    class docflow,obs system
+    class github,telegram external

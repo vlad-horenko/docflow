@@ -1,0 +1,9 @@
+# Скопіюйте у terraform.tfvars (файл не потрапляє в Git) і вкажіть власні шляхи.
+ssh_public_key_path  = "~/.ssh/id_ed25519.pub"
+ssh_private_key_path = "~/.ssh/id_ed25519"
+
+# Необов'язкові параметри (показано значення за замовчуванням)
+# environment      = "prod"
+# subnet_cidr      = "10.20.0.0/24"
+# bind_address     = "127.0.0.1"
+# server_memory_mb = 4096

@@ -1,0 +1,64 @@
+# Конфігурація Nginx: роздача SPA та зворотний проксі до API.
+# ${API_UPSTREAM} і ${NGINX_RESOLVER} підставляються зі змінних оточення.
+
+server_tokens off;
+
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Вбудований DNS Docker: адреса API визначається під час запиту, тому
+    # перестворення або масштабування контейнерів api не потребує перезапуску Nginx.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+    set $api_upstream http://${API_UPSTREAM};
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # Перевірка стану самого Nginx (для HEALTHCHECK контейнера).
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        proxy_pass $api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 30s;
+    }
+
+    # Службові ендпоінти API, потрібні для smoke-тесту після розгортання.
+    location ~ ^/(healthz|readyz)$ {
+        proxy_pass $api_upstream;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 5s;
+    }
+
+    # Метрики застосунку назовні не публікуються — їх збирає лише Prometheus
+    # у внутрішній мережі моніторингу.
+    location = /metrics {
+        return 404;
+    }
+
+    location /assets/ {
+        # Файли збірки мають хеш у назві, тому кешуються надовго.
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        # expires -1 => "Cache-Control: no-cache" (index.html завжди перевіряється).
+        expires -1;
+        try_files $uri /index.html;
+    }
+}

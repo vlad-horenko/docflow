@@ -1,0 +1,29 @@
+# Recording rules: наперед обчислені SLI (індикатори рівня обслуговування).
+groups:
+  - name: docflow-sli
+    interval: 15s
+    rules:
+      # Rate: кількість запитів до API за секунду.
+      - record: docflow:http_requests:rate1m
+        expr: sum(rate(http_requests_total{job="docflow-api", path=~"/api/.*"}[1m]))
+
+      # Errors: частка відповідей 5xx.
+      - record: docflow:http_errors:ratio1m
+        expr: |
+          sum(rate(http_requests_total{job="docflow-api", path=~"/api/.*", status=~"5.."}[1m]))
+          /
+          sum(rate(http_requests_total{job="docflow-api", path=~"/api/.*"}[1m]))
+
+      # Duration: 95-й та 99-й перцентилі часу відповіді.
+      - record: docflow:http_latency:p95_1m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="docflow-api", path=~"/api/.*"}[1m])))
+      - record: docflow:http_latency:p99_1m
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="docflow-api", path=~"/api/.*"}[1m])))
+
+      # SLI доступності: частка успішних синтетичних перевірок за годину.
+      - record: docflow:availability:ratio1h
+        expr: avg_over_time(probe_success{job="blackbox-http"}[1h])

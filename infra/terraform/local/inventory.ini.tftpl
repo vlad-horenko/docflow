@@ -1,0 +1,10 @@
+# Згенеровано Terraform (infra/terraform/local) — не редагувати вручну.
+[docflow]
+${server_name} ansible_host=${ssh_host} ansible_port=${ssh_port} private_ip=${private_ip}
+
+[docflow:vars]
+ansible_user=deploy
+ansible_ssh_private_key_file=${private_key_path}
+ansible_python_interpreter=/usr/bin/python3
+deploy_environment=${environment}
+public_url=http://${ssh_host}:${public_http_port}
